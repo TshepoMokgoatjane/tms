@@ -294,6 +294,8 @@ public class TenantService {
     public List<Tenant> getTenantsWithRentDueToday(List<Tenant> allTenants) {
         LocalDate today = LocalDate.now();
         return allTenants.stream()
+                // Inactive tenants (moved out / unassigned) owe no rent, so never remind or bill them
+                .filter(tenant -> tenant.getTenantStatus() == TenantStatus.ACTIVE)
                 .filter(tenant -> tenant.getPaymentDay() != null && isRentDueToday(tenant, today))
                 .toList();
     }

@@ -85,7 +85,13 @@ public class DashboardService {
                 .filter(p -> p.getPaymentStatus() == PaymentStatus.PAID).count();
         int failedCount = (int) allPayments.stream()
                 .filter(p -> p.getPaymentStatus() == PaymentStatus.FAILED).count();
-        int pendingCount = allPayments.size() - paidCount - failedCount;
+        // Pending payments from inactive tenants are not collectable, so exclude them
+        int pendingCount = (int) allPayments.stream()
+                .filter(p -> p.getPaymentStatus() != PaymentStatus.PAID
+                        && p.getPaymentStatus() != PaymentStatus.FAILED)
+                .filter(p -> p.getTenant() != null
+                        && p.getTenant().getTenantStatus() == TenantStatus.ACTIVE)
+                .count();
 
         dto.setPaidCount(paidCount);
         dto.setFailedCount(failedCount);
