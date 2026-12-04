@@ -64,6 +64,14 @@ public class DashboardService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         dto.setMonthlyRevenueTarget(monthlyTarget);
 
+        // Potential revenue = every room's rent as if fully occupied; the gap is lost to vacancies
+        BigDecimal potentialTarget = allRooms.stream()
+                .map(Room::getRentalAmount)
+                .filter(r -> r != null)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        dto.setPotentialMonthlyRevenue(potentialTarget);
+        dto.setVacancyLoss(potentialTarget.subtract(monthlyTarget));
+
         // Payment stats for current month
         List<Payment> allPayments = paymentRepository.findAll();
         YearMonth currentMonth = YearMonth.now();

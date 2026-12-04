@@ -22,6 +22,9 @@ public class DashboardDTO {
     private int occupancyRatePercent;
     private BigDecimal monthlyRevenueTarget;
     private BigDecimal collectedThisMonth;
+    // Rent if every room were occupied, and the monthly rent lost to vacant rooms
+    private BigDecimal potentialMonthlyRevenue;
+    private BigDecimal vacancyLoss;
     private int openTickets;
     private int resolvedTickets;
 
