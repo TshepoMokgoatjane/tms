@@ -95,6 +95,13 @@ public class ContactUsController {
 	
 	private static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}$", Pattern.CASE_INSENSITIVE);
 	private static final int MAX_MESSAGE_LENGTH = 5000;
+	/** South African local format: 10 digits starting with 0 (mobile or landline). */
+	private static final Pattern PHONE_PATTERN = Pattern.compile("^0\\d{9}$");
+
+	/** True when every digit is the same (e.g. 0000000000), a typical placeholder number. */
+	private static boolean isRepeatedDigit(String digits) {
+		return digits.chars().distinct().count() == 1;
+	}
 
 	/**
 	 * Server-side validation for a public submission. The form validates in the browser too, but
@@ -109,8 +116,8 @@ public class ContactUsController {
 			return "Please enter at least 2 characters for your Last Name.";
 		}
 		String mobile = c.getMobilePhoneNumber() == null ? "" : c.getMobilePhoneNumber().trim();
-		if (mobile.length() != 10) {
-			return "Mobile Phone Number must be 10 digits long.";
+		if (!PHONE_PATTERN.matcher(mobile).matches() || isRepeatedDigit(mobile)) {
+			return "Please enter a valid 10 digit phone number starting with 0.";
 		}
 		String email = c.getEmailAddress() == null ? "" : c.getEmailAddress().trim();
 		if (email.isEmpty() || !EMAIL_PATTERN.matcher(email).matches()) {
@@ -151,6 +158,14 @@ public class ContactUsController {
 
 	@PostMapping(path="/create")
 	public ResponseEntity<?> createContactUs(@RequestBody ContactUs contactUs, HttpServletRequest request) {
+		// Honeypot: real visitors never see this field. Pretend success so bots do not adapt,
+		// but save nothing and send no notification.
+		if (contactUs.getWebsite() != null && !contactUs.getWebsite().isBlank()) {
+			LOGGER.warn("Contact Us honeypot triggered from {}, submission discarded", request.getRemoteAddr());
+			contactUs.setWebsite(null);
+			return ResponseEntity.ok(contactUs);
+		}
+
 		contactUs.setFirstName(stripFourByteChars(contactUs.getFirstName()));
 		contactUs.setLastName(stripFourByteChars(contactUs.getLastName()));
 		contactUs.setEmailAddress(stripFourByteChars(contactUs.getEmailAddress()));

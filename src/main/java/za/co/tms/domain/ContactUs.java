@@ -56,6 +56,10 @@ public class ContactUs {
     @jakarta.persistence.Transient
     private String reCaptcha;
 
+    /** Honeypot: hidden on the form, so only automated submitters fill it in. Never persisted. */
+    @jakarta.persistence.Transient
+    private String website;
+
     @PrePersist
     public void prePersist() {
         if (this.leadStatus == null) {
