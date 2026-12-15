@@ -115,12 +115,17 @@ public class ContactUsController {
 		if (isBlankOrShort(c.getLastName(), 2)) {
 			return "Please enter at least 2 characters for your Last Name.";
 		}
+		// At least one way to reach the visitor is required (the website chat assistant accepts
+		// just an email or just a cellphone number). Whatever is supplied must be valid.
 		String mobile = c.getMobilePhoneNumber() == null ? "" : c.getMobilePhoneNumber().trim();
-		if (!PHONE_PATTERN.matcher(mobile).matches() || isRepeatedDigit(mobile)) {
+		String email = c.getEmailAddress() == null ? "" : c.getEmailAddress().trim();
+		if (mobile.isEmpty() && email.isEmpty()) {
+			return "Please provide an Email Address or a Mobile Phone Number.";
+		}
+		if (!mobile.isEmpty() && (!PHONE_PATTERN.matcher(mobile).matches() || isRepeatedDigit(mobile))) {
 			return "Please enter a valid 10 digit phone number starting with 0.";
 		}
-		String email = c.getEmailAddress() == null ? "" : c.getEmailAddress().trim();
-		if (email.isEmpty() || !EMAIL_PATTERN.matcher(email).matches()) {
+		if (!email.isEmpty() && !EMAIL_PATTERN.matcher(email).matches()) {
 			return "Please enter a valid Email Address.";
 		}
 		if (c.getWhereDidYouHearAboutUs() == null) {
