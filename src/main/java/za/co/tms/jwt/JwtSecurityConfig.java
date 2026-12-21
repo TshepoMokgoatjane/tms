@@ -17,6 +17,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.servlet.handler.HandlerMappingIntrospector;
 
+import jakarta.servlet.http.HttpServletResponse;
 import za.co.tms.service.AppUserService;
 
 @Configuration
@@ -65,6 +66,15 @@ public class JwtSecurityConfig {
                 .requestMatchers("/auth/admin/**").hasAuthority("ROLE_ADMIN")
                 .anyRequest().authenticated()
             )
+            // A request that reaches a protected endpoint without a valid authentication (no token,
+            // or an expired/invalid one that JwtAuthenticationFilter could not decode) must get 401,
+            // not Spring's default 403. The front end treats 401 as "session expired" and sends the
+            // user to the login page; 403 is kept for authenticated users lacking permission.
+            .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
+                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                response.setContentType("application/json");
+                response.getWriter().write("{\"error\":\"Authentication required or session expired.\"}");
+            }))
             .sessionManagement(sess -> sess
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
             )

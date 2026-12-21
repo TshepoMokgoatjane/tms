@@ -10,6 +10,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.core.type.AnnotationMetadata;
 import org.springframework.core.type.classreading.SimpleMetadataReaderFactory;
+import org.springframework.http.MediaType;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -20,7 +21,10 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -89,9 +93,30 @@ class ProductionSecurityWiringTest {
     @Test
     void adminOnlyEndpointRejectsAnonymousCaller() throws Exception {
         mockMvc.perform(get("/api/payments/all"))
-                .andExpect(result -> {
-                    int code = result.getResponse().getStatus();
-                    assertTrue(code == 401 || code == 403, "Expected 401/403 but was " + code);
-                });
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void protectedEndpointWithoutTokenReturns401() throws Exception {
+        mockMvc.perform(post("/tickets/create")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.error").exists());
+    }
+
+    /**
+     * An expired or otherwise undecodable JWT must give 401 (the front end then clears the
+     * session and redirects to login). It previously fell through to Spring's default 403, which
+     * the front end showed as "you do not have permission".
+     */
+    @Test
+    void protectedEndpointWithInvalidTokenReturns401() throws Exception {
+        mockMvc.perform(post("/tickets/create")
+                        .header("Authorization", "Bearer not-a-valid-jwt")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized());
     }
 }
