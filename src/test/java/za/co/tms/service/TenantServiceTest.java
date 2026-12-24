@@ -10,18 +10,24 @@ import za.co.tms.exception.TenantNotFoundException;
 import za.co.tms.domain.AppUser;
 import za.co.tms.domain.CoOccupant;
 import za.co.tms.domain.Relationship;
+import za.co.tms.domain.PlannedMove;
+import za.co.tms.domain.PlannedMoveStatus;
+import za.co.tms.domain.PlannedMoveType;
 import za.co.tms.domain.Room;
+import za.co.tms.domain.TenancyEndReason;
 import za.co.tms.domain.Status;
 import za.co.tms.domain.Tenant;
 import za.co.tms.domain.TenantStatus;
 import za.co.tms.domain.UserRoles;
 import za.co.tms.repository.AppUserRepository;
 import za.co.tms.repository.CoOccupantRepository;
+import za.co.tms.repository.PlannedMoveRepository;
 import za.co.tms.repository.RoomRepository;
 import za.co.tms.repository.TenantRepository;
 import za.co.tms.validator.TenantValidator;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -49,6 +55,12 @@ public class TenantServiceTest {
 
     @Mock
     private AppUserRepository appUserRepository;
+
+    @Mock
+    private TenancyHistoryService tenancyHistoryService;
+
+    @Mock
+    private PlannedMoveRepository plannedMoveRepository;
 
     @InjectMocks
     private TenantService tenantService;
@@ -653,5 +665,97 @@ public class TenantServiceTest {
         // the account(s) that actually changed are persisted.
         assertEquals(Status.CLOSED, activeAccount.getStatus(), "Active co-occupant login must be closed");
         verify(appUserRepository).saveAll(List.of(activeAccount));
+    }
+
+    @Test
+    void roomSwapEndsTheOldStayAndStartsANewOne() {
+        Room a3 = new Room();
+        a3.setId(3L);
+        a3.setCode("A3");
+        Room a1 = new Room();
+        a1.setId(1L);
+        a1.setCode("A1");
+
+        Tenant existing = new Tenant();
+        existing.setId(5);
+        existing.setTenantStatus(TenantStatus.ACTIVE);
+        existing.setRoom(a3);
+
+        Tenant updated = new Tenant();
+        updated.setTenantStatus(TenantStatus.ACTIVE);
+        updated.setRoom(a1);
+
+        when(tenantRepository.findById(5)).thenReturn(Optional.of(existing));
+        when(roomRepository.findById(1L)).thenReturn(Optional.of(a1));
+        when(tenantRepository.findByRoomIdAndTenantStatusNot(1L, TenantStatus.INACTIVE)).thenReturn(Optional.empty());
+        when(plannedMoveRepository.findByTargetRoomIdAndTypeAndStatus(1L, PlannedMoveType.ROOM_MOVE, PlannedMoveStatus.PENDING))
+                .thenReturn(List.of());
+        when(tenantRepository.save(any(Tenant.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Tenant result = tenantService.updateTenant(5, updated);
+
+        assertEquals(a1, result.getRoom());
+        assertFalse(a3.isOccupied());
+        assertTrue(a1.isOccupied());
+        verify(tenancyHistoryService).closeCurrent(existing, LocalDate.now(), TenancyEndReason.ROOM_MOVE);
+        verify(tenancyHistoryService).open(existing, a1, LocalDate.now());
+    }
+
+    @Test
+    void deactivatingEndsTheStayAndCancelsPendingMoves() {
+        Room b2 = new Room();
+        b2.setId(2L);
+        b2.setOccupied(true);
+        Tenant tenant = new Tenant();
+        tenant.setId(8);
+        tenant.setTenantStatus(TenantStatus.ACTIVE);
+        tenant.setRoom(b2);
+
+        PlannedMove pending = new PlannedMove();
+        pending.setTenant(tenant);
+        pending.setType(PlannedMoveType.MOVE_OUT);
+        pending.setStatus(PlannedMoveStatus.PENDING);
+
+        when(tenantRepository.findById(8)).thenReturn(Optional.of(tenant));
+        when(plannedMoveRepository.findByTenantIdAndStatus(8, PlannedMoveStatus.PENDING)).thenReturn(List.of(pending));
+
+        tenantService.deleteTenantById(8);
+
+        assertEquals(TenantStatus.INACTIVE, tenant.getTenantStatus());
+        assertNull(tenant.getRoom());
+        assertFalse(b2.isOccupied());
+        assertEquals(PlannedMoveStatus.CANCELLED, pending.getStatus());
+        verify(tenancyHistoryService).closeCurrent(tenant, LocalDate.now(), TenancyEndReason.MOVE_OUT);
+    }
+
+    @Test
+    void addingATenantToARoomReservedForSomeoneElseIsRejected() {
+        Room a11 = new Room();
+        a11.setId(11L);
+        a11.setCode("A11");
+        a11.setDescription("Bachelor");
+        Tenant reservedFor = new Tenant();
+        reservedFor.setId(3);
+        reservedFor.setName("Lerato");
+        reservedFor.setSurname("Mokoena");
+        PlannedMove reservation = new PlannedMove();
+        reservation.setTenant(reservedFor);
+        reservation.setType(PlannedMoveType.ROOM_MOVE);
+        reservation.setTargetRoom(a11);
+        reservation.setEffectiveDate(LocalDate.of(2027, 1, 1));
+        reservation.setStatus(PlannedMoveStatus.PENDING);
+
+        Tenant newTenant = new Tenant();
+        newTenant.setRoom(a11);
+
+        when(roomRepository.findById(11L)).thenReturn(Optional.of(a11));
+        when(tenantRepository.findByRoomIdAndTenantStatusNot(11L, TenantStatus.INACTIVE)).thenReturn(Optional.empty());
+        when(plannedMoveRepository.findByTargetRoomIdAndTypeAndStatus(11L, PlannedMoveType.ROOM_MOVE, PlannedMoveStatus.PENDING))
+                .thenReturn(List.of(reservation));
+
+        RoomAlreadyAssignedException ex = assertThrows(RoomAlreadyAssignedException.class,
+                () -> tenantService.addTenant(newTenant));
+        assertTrue(ex.getMessage().contains("reserved for Lerato Mokoena"));
+        verify(tenantRepository, never()).save(any());
     }
 }

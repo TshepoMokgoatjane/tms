@@ -44,6 +44,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(errorResponse);
     }
 
+    @ExceptionHandler(InvalidPlannedMoveException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidPlannedMove(InvalidPlannedMoveException ex) {
+        log.warn("Invalid planned move: {}", ex.getMessage());
+        ErrorResponse errorResponse = new ErrorResponse("INVALID_PLANNED_MOVE", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+    }
     @ExceptionHandler(RoomNotAdvertisableException.class)
     public ResponseEntity<ErrorResponse> handleRoomNotAdvertisable(RoomNotAdvertisableException ex) {
         log.warn("Room not advertisable: {}", ex.getMessage());

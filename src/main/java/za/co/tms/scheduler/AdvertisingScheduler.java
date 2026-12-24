@@ -5,8 +5,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.tms.domain.PlannedMoveStatus;
+import za.co.tms.domain.PlannedMoveType;
 import za.co.tms.domain.Room;
 import za.co.tms.domain.Tenant;
+import za.co.tms.repository.PlannedMoveRepository;
 import za.co.tms.repository.RoomRepository;
 import za.co.tms.service.RoomService;
 import za.co.tms.service.TenantService;
@@ -40,6 +43,7 @@ public class AdvertisingScheduler {
     private final TenantService tenantService;
     private final RoomService roomService;
     private final RoomRepository roomRepository;
+    private final PlannedMoveRepository plannedMoveRepository;
 
     // Runs every day at 06:00, before the day's tenant-facing notices.
     @Scheduled(cron = "0 0 6 * * *")
@@ -61,7 +65,10 @@ public class AdvertisingScheduler {
             }
             // Lease ends between today and the lead window (inclusive) and the unit isn't already advertised.
             boolean withinLeadWindow = !leaseEnd.isBefore(today) && !leaseEnd.isAfter(leadWindowEnd);
-            if (withinLeadWindow && !room.isAdvertised()) {
+            // A room already reserved by a planned move-in has its next tenant, so don't advertise it.
+            boolean reserved = !plannedMoveRepository.findByTargetRoomIdAndTypeAndStatus(
+                    room.getId(), PlannedMoveType.ROOM_MOVE, PlannedMoveStatus.PENDING).isEmpty();
+            if (withinLeadWindow && !room.isAdvertised() && !reserved) {
                 try {
                     roomService.advertiseRoom(room.getId(), null, null, leaseEnd, null);
                     opened++;
