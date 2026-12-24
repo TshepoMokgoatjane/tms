@@ -24,8 +24,9 @@ public class SecurityConfigTest {
     }
 
     @Test
-    void protectedEndpointShouldBeForbiddenWithoutAuth() throws Exception {
+    void protectedEndpointShouldBeUnauthorizedWithoutAuth() throws Exception {
+        // Missing credentials are an authentication failure (401), not a permission failure (403).
         mockMvc.perform(get("/auth/user/userProfile"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 }

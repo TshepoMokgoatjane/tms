@@ -24,11 +24,14 @@ public class ReportService {
 
 	private final PaymentRepository paymentRepository;
 	private final TenantRepository tenantRepository;
+	private final TenancyHistoryService tenancyHistoryService;
 
 	@Autowired
-	public ReportService(PaymentRepository paymentRepository, TenantRepository tenantRepository) {
+	public ReportService(PaymentRepository paymentRepository, TenantRepository tenantRepository,
+			TenancyHistoryService tenancyHistoryService) {
 		this.paymentRepository = paymentRepository;
 		this.tenantRepository = tenantRepository;
+		this.tenancyHistoryService = tenancyHistoryService;
 	}
 
 	/**
@@ -70,7 +73,9 @@ public class ReportService {
 
 	/**
 	 * Arrears Report: calculates outstanding balances for active tenants.
-	 * Arrears = (months since lease start * monthly rent) - total PAID payments.
+	 * Arrears = (rent for each month since lease start) - total PAID payments. Each month is charged at
+	 * the rent of the room the tenant was in at the time (from the tenancy history), so a room move
+	 * does not re-price the months before it.
 	 */
 	public List<ArrearsReportDTO> getArrearsReport() {
 		LOGGER.info("Generating arrears report");
@@ -92,8 +97,8 @@ public class ReportService {
 				continue;
 			}
 
-			// Total expected rent
-			BigDecimal expectedTotal = tenant.getRentalAmount().multiply(BigDecimal.valueOf(monthsSinceStart));
+			// Total expected rent, month by month at the rent in force at the time
+			BigDecimal expectedTotal = tenancyHistoryService.expectedRent(tenant, tenant.getLeaseStartDate(), monthsSinceStart);
 
 			// Total actually paid
 			List<Payment> paidPayments = paymentRepository.findByTenantId(tenant.getId().longValue()).stream()
