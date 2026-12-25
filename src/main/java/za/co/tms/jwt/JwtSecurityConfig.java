@@ -62,6 +62,8 @@ public class JwtSecurityConfig {
                 .requestMatchers("/api/payments/my-payments", "/api/payments/my-rent-status")
                     .hasAnyAuthority("ROLE_ADMIN", "ROLE_TENANT")
                 .requestMatchers("/api/payments/**").hasAuthority("ROLE_ADMIN")
+                // Expenses and profit figures are administrative only.
+                .requestMatchers("/api/expenses/**").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/auth/user/**").hasAnyAuthority("ROLE_ADMIN", "ROLE_USER", "ROLE_TENANT", "ROLE_CARETAKER")
                 .requestMatchers("/auth/admin/**").hasAuthority("ROLE_ADMIN")
                 .anyRequest().authenticated()
